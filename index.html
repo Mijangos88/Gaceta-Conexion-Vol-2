@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1f3a2e">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <title>Revista digital</title>
 <style>
 /* ============================================================
@@ -186,7 +187,7 @@ const CONFIG = {
    A partir de aquí no es necesario modificar nada
    ============================================================ */
 const $ = id => document.getElementById(id);
-let libro = null, paginas = [], total = 0, sonidoActivo = CONFIG.sonido;
+let libro = null, paginas = [], imagenes = [], total = 0, sonidoActivo = CONFIG.sonido;
 
 try { const s = localStorage.getItem('revista-sonido'); if (s !== null) sonidoActivo = s === '1'; } catch(e){}
 
@@ -243,22 +244,30 @@ function cargarScript(src){
   });
 }
 
-function precargar(urls, minimo){
-  // Espera a que estén listas las primeras páginas; el resto sigue cargando en segundo plano.
+function precargar(urls){
+  // Espera solo a las páginas que se ven al abrir (portada o par inicial).
   return new Promise(resolve => {
-    let listas = 0, resuelto = false;
-    const necesarias = Math.min(minimo, urls.length);
-    urls.forEach((u, i) => {
+    let listas = 0;
+    if (!urls.length) return resolve();
+    urls.forEach(u => {
       const img = new Image();
       img.onload = img.onerror = () => {
-        listas++;
-        if (!resuelto) progreso(listas/necesarias, `Cargando páginas… ${listas} de ${necesarias}`);
-        if (!resuelto && listas >= necesarias){ resuelto = true; resolve(); }
+        listas++; progreso(listas/urls.length, 'Abriendo revista…');
+        if (listas === urls.length) resolve();
       };
-      img.decoding = 'async';
-      if (i < necesarias) img.src = u; else setTimeout(() => img.src = u, 50 * (i - necesarias));
+      img.src = u;
     });
+    setTimeout(resolve, 8000);   // si la red es muy lenta, se muestra de todos modos
   });
+}
+
+/* Carga progresiva: solo se descargan las páginas cercanas a la que se está leyendo */
+const ADELANTE = 6, ATRAS = 2;
+function cargarCercanas(i){
+  for (let k = i - ATRAS; k <= i + ADELANTE; k++){
+    const img = imagenes[k];
+    if (img && !img.src && img.dataset.src){ img.src = img.dataset.src; }
+  }
 }
 
 /* ---------- 2. Construir el libro ---------- */
@@ -268,6 +277,8 @@ async function iniciar(){
   try {
     datos = await cargarDesdeImagenes();
   } catch(e){
+    console.warn('No se encontró ' + CONFIG.carpeta + 'paginas.json: se usará el PDF (modo lento).');
+    progreso(0, 'No se encontró la carpeta "' + CONFIG.carpeta + '": abriendo el PDF (más lento)…');
     try { datos = await cargarDesdePDF(); }
     catch(e2){ return error('Revisa que exista la carpeta "' + CONFIG.carpeta + '" con paginas.json o el archivo "' + CONFIG.pdf + '".'); }
   }
@@ -279,9 +290,8 @@ async function iniciar(){
   paginas = datos.urls; total = paginas.length;
   if (!total) return error('La revista no tiene páginas.');
 
-  await precargar(paginas, 4);
-
   const inicial = Math.min(Math.max(parseInt((location.hash.match(/pagina=(\d+)/)||[])[1]||'1',10),1),total) - 1;
+  await precargar(paginas.slice(Math.max(0, inicial - 1), inicial + 2));
 
   libro = new St.PageFlip($('libro'), {
     width: datos.ancho || 600, height: datos.alto || 850,
@@ -303,15 +313,16 @@ async function iniciar(){
     d.className = 'pagina ' + (izquierda ? 'izq' : 'der');
     if (CONFIG.tapasDuras && (i === 0 || i === total - 1)) d.dataset.density = 'hard';
     const img = document.createElement('img');
-    img.src = url; img.alt = 'Página ' + (i + 1); img.draggable = false;
-    if (Math.abs(i - inicial) > 4) img.loading = 'lazy';
+    img.dataset.src = url; img.alt = 'Página ' + (i + 1); img.draggable = false; img.decoding = 'async';
+    imagenes[i] = img;
     d.appendChild(img);
     $('libro').appendChild(d);
     return d;
   });
   libro.loadFromHTML(hojas);
 
-  libro.on('flip', actualizar);
+  cargarCercanas(inicial);
+  libro.on('flip', e => { cargarCercanas(e.data); actualizar(); });
   libro.on('changeOrientation', actualizar);
   libro.on('changeState', e => { if (e.data === 'flipping') sonidoPagina(); });
 
