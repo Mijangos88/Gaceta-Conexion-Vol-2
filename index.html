@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f3a2e">
+<title>Revista digital</title>
+<style>
+/* ============================================================
+   COLORES Y TIPOGRAFÍA (cámbialos aquí)
+   ============================================================ */
+:root{
+  --fondo:        #1f3a2e;   /* fondo general */
+  --fondo-2:      #142820;   /* degradado del fondo */
+  --barra:        rgba(10,22,17,.72);
+  --texto:        #f3efe4;
+  --texto-suave:  #b9c4bb;
+  --acento:       #c9a15b;   /* botones activos, barra de progreso */
+  --fuente: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden}
+body{
+  font-family:var(--fuente);color:var(--texto);
+  background:radial-gradient(ellipse at center, var(--fondo) 0%, var(--fondo-2) 100%);
+  display:flex;flex-direction:column;
+  height:100dvh;
+  -webkit-tap-highlight-color:transparent;
+}
+
+/* ---------- Encabezado ---------- */
+header{
+  flex:0 0 auto;display:flex;align-items:center;justify-content:center;gap:.75rem;
+  padding:calc(.55rem + env(safe-area-inset-top)) 1rem .55rem;
+  text-align:center;
+}
+header h1{margin:0;font-size:clamp(.95rem,2.6vw,1.2rem);font-weight:600;letter-spacing:.02em}
+header p{margin:.1rem 0 0;font-size:clamp(.72rem,2vw,.85rem);color:var(--texto-suave)}
+
+/* ---------- Escenario del libro ---------- */
+#escenario{flex:1 1 auto;position:relative;min-height:0;padding:.5rem 1rem}
+#libro{width:100%;height:100%;margin:0 auto}
+#libro .stf__parent{margin:0 auto}
+.pagina{background:#fff;overflow:hidden}
+.pagina img{display:block;width:100%;height:100%;object-fit:fill;-webkit-user-drag:none;user-select:none;pointer-events:none}
+.pagina.--hard{background:#fff}
+/* sombra del lomo: da volumen a la revista abierta */
+.pagina::after{content:"";position:absolute;top:0;bottom:0;width:9%;pointer-events:none}
+.pagina.izq::after{right:0;background:linear-gradient(to left,rgba(0,0,0,.22),rgba(0,0,0,.06) 40%,transparent)}
+.pagina.der::after{left:0;background:linear-gradient(to right,rgba(0,0,0,.22),rgba(0,0,0,.06) 40%,transparent)}
+.pagina.--hard::after{display:none}
+
+/* ---------- Barra de controles ---------- */
+#controles{
+  flex:0 0 auto;display:flex;align-items:center;justify-content:center;gap:.35rem;
+  margin:0 auto calc(.6rem + env(safe-area-inset-bottom));
+  padding:.35rem .5rem;border-radius:999px;background:var(--barra);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  max-width:calc(100% - 1rem);
+  opacity:0;transition:opacity .4s;position:relative;z-index:10;
+}
+header{position:relative;z-index:10}
+#controles.listo{opacity:1}
+.btn{
+  appearance:none;border:0;background:transparent;color:var(--texto);
+  width:40px;height:40px;border-radius:50%;display:grid;place-items:center;
+  cursor:pointer;flex:0 0 auto;transition:background .2s,color .2s;
+}
+.btn:hover{background:rgba(255,255,255,.1)}
+.btn:active{background:rgba(255,255,255,.18)}
+.btn:disabled{opacity:.3;cursor:default;background:transparent}
+.btn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.btn.activo{color:var(--acento)}
+#contador{font-size:.85rem;font-variant-numeric:tabular-nums;min-width:4.8rem;text-align:center;white-space:nowrap;color:var(--texto-suave)}
+#deslizador{width:clamp(70px,22vw,220px);accent-color:var(--acento)}
+.separador{width:1px;height:22px;background:rgba(255,255,255,.18);margin:0 .15rem}
+@media (max-width:520px){
+  #deslizador,.separador{display:none}
+  .btn{width:38px;height:38px}
+}
+
+/* ---------- Pantalla de carga ---------- */
+#carga{
+  position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.9rem;
+  text-align:center;padding:1rem;z-index:5;
+}
+#carga .barra{width:min(260px,70vw);height:4px;border-radius:4px;background:rgba(255,255,255,.15);overflow:hidden}
+#carga .barra i{display:block;height:100%;width:0;background:var(--acento);transition:width .2s}
+#carga small{color:var(--texto-suave)}
+#carga.error small{color:#ffb4a8}
+
+/* ---------- Pista inicial ---------- */
+#pista{
+  position:absolute;left:50%;bottom:1rem;transform:translateX(-50%);
+  background:var(--barra);padding:.5rem .9rem;border-radius:999px;font-size:.82rem;
+  pointer-events:none;opacity:0;transition:opacity .6s;white-space:nowrap;z-index:4;
+}
+#pista.visible{opacity:1}
+
+/* ---------- Visor ampliado (lupa) ---------- */
+#lupa{
+  position:fixed;inset:0;z-index:20;background:rgba(8,14,11,.96);
+  display:none;flex-direction:column;
+}
+#lupa.abierta{display:flex}
+#lupa .barra-lupa{
+  display:flex;justify-content:flex-end;align-items:center;gap:.3rem;
+  padding:calc(.4rem + env(safe-area-inset-top)) .6rem .4rem;
+}
+#lupa .barra-lupa span{margin-right:auto;font-size:.85rem;color:var(--texto-suave);padding-left:.4rem}
+#lupa-contenido{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y pinch-zoom}
+#lupa-hoja{display:flex;justify-content:center;align-items:flex-start;margin:0 auto;padding:.5rem}
+#lupa-hoja img{display:block;width:50%;height:auto;box-shadow:0 4px 30px rgba(0,0,0,.5)}
+#lupa-hoja.una img{width:100%}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1 id="titulo">Revista digital</h1>
+    <p id="subtitulo"></p>
+  </div>
+</header>
+
+<main id="escenario">
+  <div id="carga">
+    <div>Cargando revista…</div>
+    <div class="barra"><i id="carga-progreso"></i></div>
+    <small id="carga-texto">&nbsp;</small>
+  </div>
+  <div id="libro"></div>
+  <div id="pista">Desliza o toca la orilla de la página para hojear</div>
+</main>
+
+<nav id="controles" aria-label="Controles de la revista">
+  <button class="btn" id="btn-inicio" title="Portada" aria-label="Ir a la portada">
+    <svg viewBox="0 0 24 24"><path d="M18 18l-6-6 6-6M11 18l-6-6 6-6"/></svg></button>
+  <button class="btn" id="btn-anterior" title="Página anterior" aria-label="Página anterior">
+    <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+  <span id="contador" aria-live="polite">–</span>
+  <button class="btn" id="btn-siguiente" title="Página siguiente" aria-label="Página siguiente">
+    <svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>
+  <input type="range" id="deslizador" min="1" max="1" value="1" aria-label="Ir a página">
+  <span class="separador"></span>
+  <button class="btn" id="btn-lupa" title="Ampliar para leer" aria-label="Ampliar página">
+    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M11 8v6M8 11h6"/></svg></button>
+  <button class="btn" id="btn-sonido" title="Sonido de páginas" aria-label="Activar o silenciar sonido">
+    <svg viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4z"/><path class="ondas" d="M15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13"/></svg></button>
+  <a class="btn" id="btn-descarga" title="Descargar PDF" aria-label="Descargar PDF" download hidden>
+    <svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></a>
+  <button class="btn" id="btn-completa" title="Pantalla completa" aria-label="Pantalla completa">
+    <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+</nav>
+
+<div id="lupa" role="dialog" aria-label="Página ampliada">
+  <div class="barra-lupa">
+    <span id="lupa-titulo"></span>
+    <button class="btn" id="lupa-menos" title="Alejar" aria-label="Alejar"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M8 11h6"/></svg></button>
+    <button class="btn" id="lupa-mas" title="Acercar" aria-label="Acercar"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M11 8v6M8 11h6"/></svg></button>
+    <button class="btn" id="lupa-cerrar" title="Cerrar (Esc)" aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div id="lupa-contenido"><div id="lupa-hoja"></div></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/page-flip@2.0.7/dist/js/page-flip.browser.js"></script>
+<script>
+/* ============================================================
+   CONFIGURACIÓN (lo único que normalmente tendrás que editar)
+   ============================================================ */
+const CONFIG = {
+  titulo:     'Revista digital',          // se reemplaza por el del archivo paginas.json si lo trae
+  subtitulo:  '',                         // p. ej. 'Número 3 · Diciembre 2026'
+  carpeta:    'paginas/',                 // carpeta con las imágenes y paginas.json
+  pdf:        'revista.pdf',              // PDF para el botón de descarga y como respaldo
+  descarga:   true,                       // mostrar botón "Descargar PDF"
+  sonido:     true,                       // sonido de papel al pasar página (el lector puede silenciarlo)
+  portadaSola:true,                       // la portada se muestra sola, como un libro cerrado
+  tapasDuras: true,                       // portada y contraportada giran rígidas, como pasta dura
+  velocidad:  800                         // duración de la animación en milisegundos
+};
+
+/* ============================================================
+   A partir de aquí no es necesario modificar nada
+   ============================================================ */
+const $ = id => document.getElementById(id);
+let libro = null, paginas = [], total = 0, sonidoActivo = CONFIG.sonido;
+
+try { const s = localStorage.getItem('revista-sonido'); if (s !== null) sonidoActivo = s === '1'; } catch(e){}
+
+function progreso(fraccion, texto){
+  $('carga-progreso').style.width = Math.round(fraccion*100) + '%';
+  if (texto) $('carga-texto').textContent = texto;
+}
+function error(msg){
+  $('carga').classList.add('error');
+  $('carga').firstElementChild.textContent = 'No se pudo abrir la revista';
+  $('carga-texto').textContent = msg;
+}
+
+/* ---------- 1. Obtener las páginas ---------- */
+async function cargarDesdeImagenes(){
+  const r = await fetch(CONFIG.carpeta + 'paginas.json', {cache:'no-cache'});
+  if (!r.ok) throw new Error('sin manifiesto');
+  const m = await r.json();
+  if (m.titulo && CONFIG.titulo === 'Revista digital') CONFIG.titulo = m.titulo;
+  const v = m.version ? '?v=' + encodeURIComponent(m.version) : '';
+  return { urls: m.archivos.map(a => CONFIG.carpeta + a + v), ancho: m.ancho, alto: m.alto };
+}
+
+async function cargarDesdePDF(){
+  // Respaldo: si no existen las imágenes, se convierte el PDF en el navegador (más lento en celulares).
+  await cargarScript('https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+  const tarea = pdfjsLib.getDocument(CONFIG.pdf);
+  tarea.onProgress = p => p.total && progreso(p.loaded/p.total*0.3, 'Descargando PDF…');
+  const pdf = await tarea.promise;
+  const urls = []; let ancho = 0, alto = 0;
+  const anchoObjetivo = Math.min(1600, Math.max(900, window.innerWidth * (window.devicePixelRatio||1)));
+  for (let i = 1; i <= pdf.numPages; i++){
+    const pag = await pdf.getPage(i);
+    const base = pag.getViewport({scale:1});
+    const vp = pag.getViewport({scale: anchoObjetivo / base.width});
+    if (i === 1){ ancho = base.width; alto = base.height; }
+    const c = document.createElement('canvas');
+    c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+    const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0,0,c.width,c.height);
+    await pag.render({canvasContext:ctx, viewport:vp}).promise;
+    const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.85));
+    urls.push(URL.createObjectURL(blob));
+    pag.cleanup();
+    progreso(0.3 + 0.7*i/pdf.numPages, `Preparando página ${i} de ${pdf.numPages}`);
+  }
+  return { urls, ancho, alto };
+}
+
+function cargarScript(src){
+  return new Promise((ok, mal) => {
+    const s = document.createElement('script'); s.src = src; s.onload = ok;
+    s.onerror = () => mal(new Error('No se pudo cargar ' + src)); document.head.appendChild(s);
+  });
+}
+
+function precargar(urls, minimo){
+  // Espera a que estén listas las primeras páginas; el resto sigue cargando en segundo plano.
+  return new Promise(resolve => {
+    let listas = 0, resuelto = false;
+    const necesarias = Math.min(minimo, urls.length);
+    urls.forEach((u, i) => {
+      const img = new Image();
+      img.onload = img.onerror = () => {
+        listas++;
+        if (!resuelto) progreso(listas/necesarias, `Cargando páginas… ${listas} de ${necesarias}`);
+        if (!resuelto && listas >= necesarias){ resuelto = true; resolve(); }
+      };
+      img.decoding = 'async';
+      if (i < necesarias) img.src = u; else setTimeout(() => img.src = u, 50 * (i - necesarias));
+    });
+  });
+}
+
+/* ---------- 2. Construir el libro ---------- */
+async function iniciar(){
+  $('titulo').textContent = CONFIG.titulo;
+  let datos;
+  try {
+    datos = await cargarDesdeImagenes();
+  } catch(e){
+    try { datos = await cargarDesdePDF(); }
+    catch(e2){ return error('Revisa que exista la carpeta "' + CONFIG.carpeta + '" con paginas.json o el archivo "' + CONFIG.pdf + '".'); }
+  }
+  document.title = CONFIG.titulo;
+  $('titulo').textContent = CONFIG.titulo;
+  $('subtitulo').textContent = CONFIG.subtitulo;
+  $('subtitulo').hidden = !CONFIG.subtitulo;
+
+  paginas = datos.urls; total = paginas.length;
+  if (!total) return error('La revista no tiene páginas.');
+
+  await precargar(paginas, 4);
+
+  const inicial = Math.min(Math.max(parseInt((location.hash.match(/pagina=(\d+)/)||[])[1]||'1',10),1),total) - 1;
+
+  libro = new St.PageFlip($('libro'), {
+    width: datos.ancho || 600, height: datos.alto || 850,
+    size: 'stretch',
+    minWidth: 300, maxWidth: 2000, minHeight: 200, maxHeight: 3000,
+    showCover: CONFIG.portadaSola,
+    usePortrait: true,
+    startPage: inicial,
+    flippingTime: CONFIG.velocidad,
+    maxShadowOpacity: 0.5,
+    mobileScrollSupport: false,
+    drawShadow: true,
+    showPageCorners: true
+  });
+  // Cada página es un <div> con su imagen: se ve nítida en pantallas de alta densidad (celulares).
+  const hojas = paginas.map((url, i) => {
+    const d = document.createElement('div');
+    const izquierda = CONFIG.portadaSola ? i % 2 === 1 : i % 2 === 0;
+    d.className = 'pagina ' + (izquierda ? 'izq' : 'der');
+    if (CONFIG.tapasDuras && (i === 0 || i === total - 1)) d.dataset.density = 'hard';
+    const img = document.createElement('img');
+    img.src = url; img.alt = 'Página ' + (i + 1); img.draggable = false;
+    if (Math.abs(i - inicial) > 4) img.loading = 'lazy';
+    d.appendChild(img);
+    $('libro').appendChild(d);
+    return d;
+  });
+  libro.loadFromHTML(hojas);
+
+  libro.on('flip', actualizar);
+  libro.on('changeOrientation', actualizar);
+  libro.on('changeState', e => { if (e.data === 'flipping') sonidoPagina(); });
+
+  $('carga').remove();
+  $('controles').classList.add('listo');
+  $('deslizador').max = total;
+  if (CONFIG.descarga && CONFIG.pdf){
+    fetch(CONFIG.pdf, {method:'HEAD'}).then(r => { if (r.ok){ $('btn-descarga').href = CONFIG.pdf; $('btn-descarga').hidden = false; } }).catch(()=>{});
+  }
+  actualizar();
+  mostrarPista();
+}
+
+/* ---------- 3. Contador, botones y enlace a página ---------- */
+function paginasVisibles(){
+  const i = libro.getCurrentPageIndex();
+  if (libro.getOrientation() === 'portrait') return [i];
+  if (CONFIG.portadaSola){
+    if (i === 0) return [0];
+    const izq = i % 2 === 1 ? i : i - 1;
+    return izq + 1 < total ? [izq, izq + 1] : [izq];
+  }
+  const izq = i % 2 === 0 ? i : i - 1;
+  return izq + 1 < total ? [izq, izq + 1] : [izq];
+}
+function actualizar(){
+  if (!libro) return;
+  const v = paginasVisibles();
+  $('contador').textContent = (v.length > 1 ? `${v[0]+1}–${v[1]+1}` : `${v[0]+1}`) + ' / ' + total;
+  $('deslizador').value = v[0] + 1;
+  $('btn-anterior').disabled = $('btn-inicio').disabled = v[0] === 0;
+  $('btn-siguiente').disabled = v[v.length-1] >= total - 1;
+  history.replaceState(null, '', v[0] === 0 ? location.pathname + location.search : '#pagina=' + (v[0]+1));
+}
+
+$('btn-anterior').onclick  = () => libro && libro.flipPrev();
+$('btn-siguiente').onclick = () => libro && libro.flipNext();
+$('btn-inicio').onclick    = () => libro && libro.flip(0);
+$('deslizador').addEventListener('change', e => libro && libro.flip(parseInt(e.target.value,10) - 1));
+$('deslizador').addEventListener('input',  e => $('contador').textContent = e.target.value + ' / ' + total);
+
+document.addEventListener('keydown', e => {
+  if ($('lupa').classList.contains('abierta')){ if (e.key === 'Escape') cerrarLupa(); return; }
+  if (!libro || e.target.tagName === 'INPUT') return;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); libro.flipNext(); }
+  if (e.key === 'ArrowLeft'  || e.key === 'PageUp')  { e.preventDefault(); libro.flipPrev(); }
+  if (e.key === 'Home') libro.flip(0);
+  if (e.key === 'End')  libro.flip(total - 1);
+});
+
+/* ---------- 4. Pantalla completa ---------- */
+const raiz = document.documentElement;
+if (!(raiz.requestFullscreen || raiz.webkitRequestFullscreen)) $('btn-completa').hidden = true;
+$('btn-completa').onclick = () => {
+  const activa = document.fullscreenElement || document.webkitFullscreenElement;
+  if (activa) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  else (raiz.requestFullscreen || raiz.webkitRequestFullscreen).call(raiz);
+};
+['fullscreenchange','webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => {
+  $('btn-completa').classList.toggle('activo', !!(document.fullscreenElement || document.webkitFullscreenElement));
+  setTimeout(() => libro && libro.update(), 150);
+}));
+
+/* ---------- 5. Lupa para leer de cerca ---------- */
+let zoom = 1;
+function abrirLupa(){
+  if (!libro) return;
+  const v = paginasVisibles();
+  const hoja = $('lupa-hoja');
+  hoja.innerHTML = ''; hoja.classList.toggle('una', v.length === 1);
+  v.forEach(i => { const img = new Image(); img.src = paginas[i]; img.alt = 'Página ' + (i+1); hoja.appendChild(img); });
+  $('lupa-titulo').textContent = 'Página ' + (v.length > 1 ? `${v[0]+1}–${v[1]+1}` : v[0]+1);
+  zoom = window.innerWidth < 700 ? 1.6 : 1; aplicarZoom();
+  $('lupa').classList.add('abierta');
+  $('lupa-contenido').scrollTo(0,0);
+}
+function aplicarZoom(){
+  const v = $('lupa-hoja').children.length;
+  const base = window.innerWidth < 700 ? 100 : (v > 1 ? 90 : 60);
+  $('lupa-hoja').style.width = (base * zoom) + '%';
+  $('lupa-menos').disabled = zoom <= 1; $('lupa-mas').disabled = zoom >= 4;
+}
+function cerrarLupa(){ $('lupa').classList.remove('abierta'); }
+$('btn-lupa').onclick = abrirLupa;
+$('lupa-cerrar').onclick = cerrarLupa;
+$('lupa-mas').onclick   = () => { zoom = Math.min(4, zoom + 0.5); aplicarZoom(); };
+$('lupa-menos').onclick = () => { zoom = Math.max(1, zoom - 0.5); aplicarZoom(); };
+
+/* ---------- 6. Sonido de papel (sintetizado, sin archivos) ---------- */
+let audio = null, ultimoSonido = 0;
+function sonidoPagina(){
+  if (!sonidoActivo) return;
+  const ahora = performance.now(); if (ahora - ultimoSonido < 300) return; ultimoSonido = ahora;
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === 'suspended') audio.resume();
+    const dur = 0.45, n = Math.floor(audio.sampleRate * dur);
+    const buf = audio.createBuffer(1, n, audio.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++){ const t = i/n; d[i] = (Math.random()*2-1) * Math.pow(Math.sin(Math.PI*t),2) * (1 - t*0.6); }
+    const src = audio.createBufferSource(); src.buffer = buf;
+    const f = audio.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 0.7;
+    f.frequency.setValueAtTime(1200, audio.currentTime); f.frequency.linearRampToValueAtTime(3500, audio.currentTime + dur);
+    const g = audio.createGain(); g.gain.value = 0.18;
+    src.connect(f).connect(g).connect(audio.destination); src.start();
+  } catch(e){}
+}
+function pintarSonido(){
+  $('btn-sonido').classList.toggle('activo', sonidoActivo);
+  $('btn-sonido').querySelector('.ondas').style.display = sonidoActivo ? '' : 'none';
+}
+$('btn-sonido').onclick = () => {
+  sonidoActivo = !sonidoActivo; pintarSonido();
+  try { localStorage.setItem('revista-sonido', sonidoActivo ? '1' : '0'); } catch(e){}
+};
+pintarSonido();
+
+/* ---------- 7. Pista para nuevos lectores ---------- */
+function mostrarPista(){
+  try { if (localStorage.getItem('revista-pista')) return; localStorage.setItem('revista-pista','1'); } catch(e){}
+  const p = $('pista');
+  setTimeout(() => p.classList.add('visible'), 600);
+  setTimeout(() => p.classList.remove('visible'), 4600);
+}
+
+if (!window.St){ error('No se pudo cargar el componente de hojeo. Revisa la conexión a internet.'); }
+else iniciar();
+</script>
+</body>
+</html>
