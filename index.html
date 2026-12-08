@@ -179,7 +179,7 @@ const CONFIG = {
   descarga:   true,                       // mostrar botón "Descargar PDF"
   sonido:     true,                       // sonido de papel al pasar página (el lector puede silenciarlo)
   portadaSola:true,                       // la portada se muestra sola, como un libro cerrado
-  tapasDuras: true,                       // portada y contraportada giran rígidas, como pasta dura
+  tapasDuras: false,                      // true = portada y contraportada rígidas (giro 3D; con el libro centrado se ve descuadrado)
   velocidad:  800                         // duración de la animación en milisegundos
 };
 
@@ -320,6 +320,12 @@ async function iniciar(){
     return d;
   });
   libro.loadFromHTML(hojas);
+  // La librería vuelve rígidas la portada y la contraportada al usar portada sola. Ese giro 3D
+  // descoloca la página de atrás cuando el libro está centrado, así que se dejan flexibles como las demás.
+  if (!CONFIG.tapasDuras){
+    const col = libro.getPageCollection();
+    [0, total - 1].forEach(i => { const pg = col.getPage(i); if (pg) pg.setDensity('soft'); });
+  }
 
   cargarCercanas(inicial);
   libro.on('flip', e => { cargarCercanas(e.data); actualizar(); });
