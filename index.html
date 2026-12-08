@@ -56,8 +56,9 @@ header p{margin:.1rem 0 0;font-size:clamp(.72rem,2vw,.85rem);color:var(--texto-s
   /* se pinta con el pedazo del fondo que tiene detrás, para que parezca que no hay nada */
   background:radial-gradient(ellipse at center, var(--fondo) 0%, var(--fondo-2) 100%) no-repeat;
   background-size:var(--vacia-w,100vw) var(--vacia-h,100vh);
-  background-position:var(--vacia-x,0) var(--vacia-y,0);
+  background-position:var(--vacia-x-final,0) var(--vacia-y,0);
 }
+.pagina.vacia.inicio{background-position:var(--vacia-x-inicio,0) var(--vacia-y,0)}
 .pagina.vacia::after{display:none}
 
 /* ---------- Barra de controles ---------- */
@@ -187,7 +188,7 @@ const CONFIG = {
   titulo:     'Revista digital',          // se reemplaza por el del archivo paginas.json si lo trae
   subtitulo:  '',                         // p. ej. 'Número 3 · Diciembre 2026'
   carpeta:    'paginas/',                 // carpeta con las imágenes y paginas.json
-  pdf:        'revista.pdf',              // PDF para el botón de descarga y como respaldo
+  pdf:        'gaceta_conexion.pdf',      // PDF para el botón de descarga y como respaldo
   descarga:   true,                       // mostrar botón "Descargar PDF"
   nombreDescarga: '',           // nombre con el que se guarda el PDF al descargarlo
   sonido:     true,                       // sonido de papel al pasar página (el lector puede silenciarlo)
@@ -333,30 +334,42 @@ async function iniciar(){
     $('libro').appendChild(d);
     return d;
   });
-  // Con portada sola y número par de páginas, la contraportada queda sola y al pasarla no hay hoja
-  // debajo que tape la penúltima. Se agrega una hoja "vacía" pintada con el mismo fondo de la pantalla,
-  // así la penúltima desaparece al pasar la hoja, como en una revista real.
-  const hojaVacia = CONFIG.portadaSola && total % 2 === 0;
-  if (hojaVacia){
-    const d = document.createElement('div'); d.className = 'pagina vacia'; d.id = 'hoja-vacia';
-    $('libro').appendChild(d); hojas.push(d);
-  }
+  // Con portada sola, la portada y la contraportada quedan sin hoja al lado. Al pasarlas no hay nada
+  // que tape la página anterior (se quedaba visible). Se agregan hojas "vacías" pintadas con el mismo
+  // fondo de la pantalla, así la página desaparece como en una revista real. Nunca cuentan como página.
+  const hojaFinal = CONFIG.portadaSola && total % 2 === 0;   // contraportada sola a la izquierda
+  const hojaInicio = CONFIG.portadaSola && total > 1;        // portada sola a la derecha
+  const vacia = (id, extra) => {
+    const d = document.createElement('div'); d.className = 'pagina vacia ' + extra; d.id = id;
+    $('libro').appendChild(d); hojas.push(d); return hojas.length - 1;
+  };
+  const idxFinal  = hojaFinal  ? vacia('hoja-vacia-final', 'final') : -1;
+  const idxInicio = hojaInicio ? vacia('hoja-vacia-inicio', 'inicio') : -1;
   libro.loadFromHTML(hojas);
   const col = libro.getPageCollection();
-  if (hojaVacia){
-    // La hoja vacía no cuenta como página: nunca se puede avanzar hasta ella
-    libro.getPageCount = () => total;
+
+  if (hojaFinal || hojaInicio){
+    // Pares de páginas armados a mano: las hojas vacías no forman parte de la lectura
+    const pares = [[0]];
+    for (let i = 1; i < total; i += 2) pares.push(i + 1 < total ? [i, i + 1] : [i, idxFinal]);
+    col.landscapeSpread = pares;
+    col.portraitSpread = paginas.map((_, i) => [i]);
+    libro.getPageCount = () => total;           // no se puede avanzar más allá de la contraportada
+    if (hojaInicio){
+      // Al regresar a la portada, la hoja vacía es la que va quedando a la izquierda
+      const pagIni = col.getPage(idxInicio), abajoOriginal = col.getBottomPage.bind(col);
+      col.getBottomPage = dir => (dir === 1 && libro.getOrientation() === 'landscape' && col.getCurrentSpreadIndex() === 1)
+        ? pagIni : abajoOriginal(dir);
+    }
+    libro.turnToPage(inicial);
+    camuflarHojasVacias();
+    libro.on('changeOrientation', () => setTimeout(camuflarHojasVacias, 50));
+    window.addEventListener('resize', () => setTimeout(camuflarHojasVacias, 120));
   }
   // La librería vuelve rígidas la portada y la contraportada; ese giro 3D se descuadra con el libro
   // centrado, así que todas las hojas se doblan igual.
   if (!CONFIG.tapasDuras){
     for (let i = 0; i < col.getPageCount(); i++) col.getPage(i).setDensity('soft');
-  }
-
-  if (hojaVacia){
-    camuflarHojaVacia();
-    libro.on('changeOrientation', () => setTimeout(camuflarHojaVacia, 50));
-    window.addEventListener('resize', () => setTimeout(camuflarHojaVacia, 120));
   }
 
   cargarCercanas(inicial);
@@ -374,17 +387,16 @@ async function iniciar(){
   mostrarPista();
 }
 
-function camuflarHojaVacia(){
-  // Pinta la hoja vacía con el pedazo exacto del fondo que le queda detrás
-  const d = $('hoja-vacia'); if (!d || !libro) return;
-  const r = libro.getBoundsRect(), b = $('libro').getBoundingClientRect();
-  const x = b.left + r.left + r.pageWidth, y = b.top + r.top;
+function camuflarHojasVacias(){
+  // Pinta cada hoja vacía con el pedazo exacto del fondo que le queda detrás
   // (la librería reescribe el atributo style de cada hoja, por eso se usan variables en el contenedor)
-  const L = $('libro').style;
+  if (!libro) return;
+  const r = libro.getBoundsRect(), b = $('libro').getBoundingClientRect(), L = $('libro').style;
   L.setProperty('--vacia-w', window.innerWidth + 'px');
   L.setProperty('--vacia-h', document.documentElement.clientHeight + 'px');
-  L.setProperty('--vacia-x', (-x) + 'px');
-  L.setProperty('--vacia-y', (-y) + 'px');
+  L.setProperty('--vacia-y', -(b.top + r.top) + 'px');
+  L.setProperty('--vacia-x-final',  -(b.left + r.left + r.pageWidth) + 'px');
+  L.setProperty('--vacia-x-inicio', -(b.left + r.left) + 'px');
 }
 
 /* ---------- 3. Contador, botones y enlace a página ---------- */
@@ -411,8 +423,15 @@ function actualizar(){
 
 $('btn-anterior').onclick  = () => libro && libro.flipPrev();
 $('btn-siguiente').onclick = () => libro && libro.flipNext();
-$('btn-inicio').onclick    = () => libro && libro.flip(0);
-$('deslizador').addEventListener('change', e => libro && libro.flip(parseInt(e.target.value,10) - 1));
+// Saltos a una página lejana: cambio directo (la animación de la librería falla en saltos largos)
+function irA(i){
+  if (!libro || libro.getState() !== 'read') return;
+  i = Math.min(Math.max(i, 0), total - 1);
+  if (paginasVisibles().includes(i)) return;
+  cargarCercanas(i); libro.turnToPage(i); actualizar();
+}
+$('btn-inicio').onclick    = () => irA(0);
+$('deslizador').addEventListener('change', e => irA(parseInt(e.target.value,10) - 1));
 $('deslizador').addEventListener('input',  e => $('contador').textContent = e.target.value + ' / ' + total);
 
 document.addEventListener('keydown', e => {
@@ -420,8 +439,8 @@ document.addEventListener('keydown', e => {
   if (!libro || e.target.tagName === 'INPUT') return;
   if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); libro.flipNext(); }
   if (e.key === 'ArrowLeft'  || e.key === 'PageUp')  { e.preventDefault(); libro.flipPrev(); }
-  if (e.key === 'Home') libro.flip(0);
-  if (e.key === 'End')  libro.flip(total - 1);
+  if (e.key === 'Home') irA(0);
+  if (e.key === 'End')  irA(total - 1);
 });
 
 /* ---------- 4. Pantalla completa ---------- */
@@ -434,7 +453,7 @@ $('btn-completa').onclick = () => {
 };
 ['fullscreenchange','webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => {
   $('btn-completa').classList.toggle('activo', !!(document.fullscreenElement || document.webkitFullscreenElement));
-  setTimeout(() => { if (libro){ libro.update(); camuflarHojaVacia(); } }, 150);
+  setTimeout(() => { if (libro){ libro.update(); camuflarHojasVacias(); } }, 150);
 }));
 
 /* ---------- 5. Lupa: ampliar con gestos (pellizcar, arrastrar, doble toque, rueda del mouse) ---------- */
